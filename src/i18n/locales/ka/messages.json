@@ -8,7 +8,7 @@
   },
   "FlashingStepper": {
     "BuildOnlyDoneHint": "პროგრამული უზრუნველყოფის ბინარული ფაილი მზადაა. ატვირთეთ იგი თქვენი მოწყობილობის Wi-Fi ვებ-ინტერფეისის საშუალებით.",
-    "StockBlDoneHint": "ჩაწერეთ firmware.elrs ფაილი თქვენი რადიომოდულის SD ბარათზე და აირჩიეთ 'flash ext. ELRS' მართვის პულტზე.",
+    "StockBlDoneHint": "დააკოპირეთ firmware.elrs ფაილი თქვენი მართვის პულტის SD ბარათზე და პულტზე აირჩიეთ 'flash ext. ELRS'.",
     "ShowLog": "სრული ლოგის ჩვენება",
     "Step": {
       "VERIFYING_BUILD_SYSTEM": "კომპილაციის გარემოს შემოწმება",
@@ -138,7 +138,7 @@
     "ManualSelectionTitleTooltip": "გამოიყენეთ სერიული პორტის მექანიკური არჩევა, თუ ავტომატური რეჟიმი ვერ პოულობს სწორ პორტს. შემთხვევათა უმრავლესობაში ამ პარამეტრის გამოყენება საჭირო არ არის."
   },
   "Sidebar": {
-    "Home": "სახლი",
+    "Home": "მთავარი",
     "Configurator": "კონფიგურატორი",
     "Backpack": "Backpack",
     "Logs": "ლოგები",
@@ -284,6 +284,20 @@
     "Back": "უკან",
     "FlashAnother": "სხვა მოწყობილობის ჩაწერა",
     "Retry": "ხელახლა ცდა"
+  },
+  "LuaDownloadDialog": {
+    "Title": "Lua სკრიპტების ჩამოტვირთვა",
+    "Recommended": "რეკომენდებული",
+    "LatestName": "ExpressLRS Lua",
+    "LatestFeatures": "კონფიგურაციის ხელსაწყო, bind მენეჯერი და ვიჯეტები",
+    "LatestRequirement": "EdgeTX 2.12.1 ან უფრო ახალი",
+    "LatestUnsupportedFirmware": "საჭიროა ExpressLRS 3.5.4 ან უფრო ახალი",
+    "LegacyName": "ძველი სკრიპტი",
+    "LegacyFeatures": "მხოლოდ კონფიგურაციის ხელსაწყო",
+    "LegacyRequirement": "EdgeTX 2.11 ან უფრო ძველი, OpenTX",
+    "Download": "ჩამოტვირთვა",
+    "InstallHint": "ამოარქივეთ zip ფაილი თქვენი მართვის პულტის SD ბარათის ძირეულ საქაღალდეში.",
+    "VersionHint": "EdgeTX-ის ვერსიას ნახავთ აქ: SYS → Version."
   },
   "LogsView": {
     "Logs": "ლოგები",
