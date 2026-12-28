@@ -217,7 +217,7 @@
     "CustomBindingPhrase": "Кодова фраза для з'єднання",
     "MyStartupMelody": "Особиста мелодія при запуску",
     "Value": "Значення",
-    "ValueOutOfRange": "Enter a whole number between {{min}} and {{max}}"
+    "ValueOutOfRange": "Введіть ціле число між {{min}} та {{max}}"
   },
   "WifiDeviceList": {
     "Name": "Назва",
@@ -286,18 +286,18 @@
     "Retry": "Повторити"
   },
   "LuaDownloadDialog": {
-    "Title": "Download Lua scripts",
-    "Recommended": "Recommended",
+    "Title": "Завантажити сценарії Lua",
+    "Recommended": "Рекомендовано",
     "LatestName": "ExpressLRS Lua",
-    "LatestFeatures": "Configuration tool, bind manager and widgets",
-    "LatestRequirement": "EdgeTX 2.12.1 or newer",
-    "LatestUnsupportedFirmware": "Needs ExpressLRS 3.5.4 or newer",
-    "LegacyName": "Legacy script",
-    "LegacyFeatures": "Configuration tool only",
-    "LegacyRequirement": "EdgeTX 2.11 or older, OpenTX",
-    "Download": "Download",
-    "InstallHint": "Extract the zip onto your radio's SD card root.",
-    "VersionHint": "Find your EdgeTX version under SYS → Version."
+    "LatestFeatures": "Інструмент налаштування, менеджер прив'язки та віджети",
+    "LatestRequirement": "EdgeTX 2.12.1 або новіша",
+    "LatestUnsupportedFirmware": "Потребує ExpressLRS 3.5.4 або новішу",
+    "LegacyName": "Застарілий скрипт",
+    "LegacyFeatures": "Лише інструмент налаштування",
+    "LegacyRequirement": "EdgeTX 2.11 або старіша, OpenTX",
+    "Download": "Завантажити",
+    "InstallHint": "Розпакуйте архів на SD-карту в пульті.",
+    "VersionHint": "Знайдіть версію EdgeTX в меню SYS → Version."
   },
   "LogsView": {
     "Logs": "Журнали",
