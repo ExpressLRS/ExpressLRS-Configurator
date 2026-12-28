@@ -217,7 +217,7 @@
     "CustomBindingPhrase": "自定义对频短语",
     "MyStartupMelody": "我的启动旋律",
     "Value": "值",
-    "ValueOutOfRange": "Enter a whole number between {{min}} and {{max}}"
+    "ValueOutOfRange": "输入一个介于 {{min}} 和 {{max}} 之间的整数"
   },
   "WifiDeviceList": {
     "Name": "名称",
@@ -286,18 +286,18 @@
     "Retry": "重试"
   },
   "LuaDownloadDialog": {
-    "Title": "Download Lua scripts",
-    "Recommended": "Recommended",
+    "Title": "下载 Lua 脚本",
+    "Recommended": "建议",
     "LatestName": "ExpressLRS Lua",
-    "LatestFeatures": "Configuration tool, bind manager and widgets",
-    "LatestRequirement": "EdgeTX 2.12.1 or newer",
-    "LatestUnsupportedFirmware": "Needs ExpressLRS 3.5.4 or newer",
-    "LegacyName": "Legacy script",
-    "LegacyFeatures": "Configuration tool only",
-    "LegacyRequirement": "EdgeTX 2.11 or older, OpenTX",
-    "Download": "Download",
-    "InstallHint": "Extract the zip onto your radio's SD card root.",
-    "VersionHint": "Find your EdgeTX version under SYS → Version."
+    "LatestFeatures": "配置工具、对频管理器和快捷工具",
+    "LatestRequirement": "EdgeTX 2.12.1 或更新",
+    "LatestUnsupportedFirmware": "需要 ExpressLRS 3.5.4 或更新",
+    "LegacyName": "传统脚本",
+    "LegacyFeatures": "仅配置工具",
+    "LegacyRequirement": "EdgeTX 2.11 或更老的 OpenTX",
+    "Download": "下载",
+    "InstallHint": "解压 zip 到您遥控 SD 卡的根目录。",
+    "VersionHint": "在 SYS → Version 页面下可以找到您的 EdgeTX 版本。"
   },
   "LogsView": {
     "Logs": "日志",
