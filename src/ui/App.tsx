@@ -78,12 +78,11 @@ const App = () => {
   const { networkDevices, newNetworkDevices, removeDeviceFromNewList }
     = useNetworkDevices();
 
-  const [device, setDevice] = useState<string | null>('');
+  const [device, setDevice] = useState<MulticastDnsInformation | null>(null);
 
   const onDeviceChange = useCallback(
     (dnsDevice: MulticastDnsInformation | null) => {
-      const dnsDeviceName = dnsDevice?.name ?? null;
-      setDevice(dnsDeviceName);
+      setDevice(dnsDevice && { ...dnsDevice });
       if (dnsDevice) {
         if (mdnsTypeToDeviceType(dnsDevice.type) === DeviceType.Backpack) {
           window.location.href = '#/backpack';

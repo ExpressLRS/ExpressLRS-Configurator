@@ -85,6 +85,10 @@ import mergeWithDeviceOptionsFromStorage from '../../storage/commands/mergeWithD
 import UserDefinesAdvisor from '../../components/UserDefinesAdvisor';
 import SerialDeviceSelect from '../../components/SerialDeviceSelect';
 import WifiDeviceSelect from '../../components/WifiDeviceSelect';
+import {
+  resolveWifiSelection,
+  WifiSelection,
+} from '../../components/WifiDeviceSelect/selection';
 import WifiDeviceList from '../../components/WifiDeviceList';
 import GitRepository from '../../models/GitRepository';
 import ShowTimeoutAlerts from '../../components/ShowTimeoutAlerts';
@@ -163,7 +167,7 @@ enum ViewState {
 
 interface ConfiguratorViewProps {
   gitRepository: GitRepository;
-  selectedDevice: string | null;
+  selectedDevice: MulticastDnsInformation | null;
   networkDevices: Map<string, MulticastDnsInformation>;
   onDeviceChange: (dnsDevice: MulticastDnsInformation | null) => void;
   deviceType: DeviceType;
@@ -172,6 +176,38 @@ interface ConfiguratorViewProps {
   buildLogs: string;
   resetBuildLogs: () => void;
 }
+
+const getAbbreviatedDeviceName = (item: Device) => {
+  return item.abbreviatedName?.slice(0, 16) ?? item.name?.slice(0, 16);
+};
+
+const sharesTarget = (device: Device, dns: MulticastDnsInformation) => {
+  const target = dns.target.trim().toUpperCase();
+  return target !== '' && (target === device.priorTargetName?.toUpperCase()
+    || device.targets.some((t) => t.name.split('_via_')[0].toUpperCase() === target));
+};
+
+// Match advertised names first. Several products can share a legacy target.
+const matchingDevices = (devices: Device[], dns: MulticastDnsInformation) => {
+  const name = dns.deviceName.trim().toUpperCase();
+  const product = dns.product.trim().toUpperCase();
+  const byName = devices.filter((item) => name !== ''
+    && (item.luaName?.trim().toUpperCase() === name
+      || getAbbreviatedDeviceName(item).trim().toUpperCase() === name));
+  const byProduct = devices.filter((item) => product !== ''
+    && item.name.trim().toUpperCase() === product);
+  // The same short name can be advertised by different product revisions.
+  const both = byName.filter((item) => byProduct.includes(item));
+  if (both.length) {
+    return both;
+  }
+  const named = [...byName, ...byProduct];
+
+  // A target alone cannot identify an alias.
+  return named.length
+    ? named
+    : devices.filter((item) => !item.parent && sharesTarget(item, dns));
+};
 
 const ConfiguratorView: FunctionComponent<ConfiguratorViewProps> = (props) => {
   const { t } = useTranslation();
@@ -207,17 +243,23 @@ const ConfiguratorView: FunctionComponent<ConfiguratorViewProps> = (props) => {
     [],
   );
 
+  const [wifiError, setWifiError] = useState(false);
+  const [wifiSelection, setWifiSelection] = useState<WifiSelection>(null);
   const [deviceTarget, setDeviceTarget] = useState<Target | null>(null);
   const [deviceTargetErrors, setDeviceTargetErrors] = useState<Error[]>([]);
 
   const onDeviceTarget = useCallback(
     (data: Target | null) => {
       setDeviceTargetErrors([]);
+      setWifiError(false);
+      if (data?.id !== deviceTarget?.id) {
+        setWifiSelection(null);
+      }
       setDeviceTarget(data);
       // if target was manually changed, set selected device to null
       onDeviceChange(null);
     },
-    [onDeviceChange],
+    [onDeviceChange, deviceTarget?.id],
   );
 
   const [deviceTargets, setDeviceTargets] = useState<Device[] | null>(null);
@@ -298,11 +340,11 @@ const ConfiguratorView: FunctionComponent<ConfiguratorViewProps> = (props) => {
     );
 
     // if a network device is selected, merge in its options
-    if (selectedDevice && networkDevices.has(selectedDevice)) {
-      const networkDevice = networkDevices.get(selectedDevice);
+    const networkDevice = selectedDevice && networkDevices.get(selectedDevice.name);
+    if (networkDevice && networkDevice.ip === selectedDevice?.ip) {
       userDefineOptions.userDefineOptions
         = userDefineOptions.userDefineOptions.map((userDefineOption) => {
-          const networkDeviceOption = networkDevice?.options.find(
+          const networkDeviceOption = networkDevice.options.find(
             (item) => item.key === userDefineOption.key,
           );
           if (networkDeviceOption) {
@@ -484,10 +526,25 @@ const ConfiguratorView: FunctionComponent<ConfiguratorViewProps> = (props) => {
     setSerialDevice(newSerialDevice);
   };
 
-  const [wifiDevice, setWifiDevice] = useState<string | null>(null);
-  const onWifiDevice = useCallback((newWifiDevice: string | null) => {
-    setWifiDevice(newWifiDevice);
-  }, []);
+  const wifiDevices = useMemo(() => {
+    return Array.from(networkDevices.values()).flatMap((item) => {
+      if (!device || mdnsTypeToDeviceType(item.type) !== deviceType || !item.ip) {
+        return [];
+      }
+
+      const matches = matchingDevices(deviceTargets ?? [], item);
+      // Legacy firmware may advertise a sibling product on the same target.
+      // Keep it available for explicit selection only.
+      return matches.includes(device) || sharesTarget(device, item)
+        ? [{ ...item, ambiguous: matches.length !== 1 || matches[0] !== device }]
+        : [];
+    });
+  }, [networkDevices, deviceType, deviceTargets, device]);
+  const hostInUse = deviceType === DeviceType.ExpressLRS
+    && Array.from(networkDevices.values()).some(
+      (item) => item.type.toLowerCase() === (isTX ? 'tx' : 'rx'),
+    );
+  const wifi = resolveWifiSelection(wifiSelection, wifiDevices, hostInUse);
 
   const [logsExpanded, setLogsExpanded] = useState(isExpertModeEnabled);
   const hasErrorInSession
@@ -536,6 +593,7 @@ const ConfiguratorView: FunctionComponent<ConfiguratorViewProps> = (props) => {
     resetBuildLogs();
     setFirmwareVersionErrors([]);
     setDeviceTargetErrors([]);
+    setWifiError(false);
     setDeviceOptionsValidationErrors([]);
 
     resetBuildProgressNotifications();
@@ -545,10 +603,6 @@ const ConfiguratorView: FunctionComponent<ConfiguratorViewProps> = (props) => {
     reset();
     setViewState(ViewState.Configuration);
     setAppStatus(AppStatus.Interactive);
-  };
-
-  const getAbbreviatedDeviceName = (item: Device) => {
-    return item.abbreviatedName?.slice(0, 16) ?? item.name?.slice(0, 16);
   };
 
   const [currentJobType, setCurrentJobType] = useState<BuildJobType>(
@@ -595,8 +649,22 @@ const ConfiguratorView: FunctionComponent<ConfiguratorViewProps> = (props) => {
 
     if (serialPortRequired && serialDevice != null) {
       uploadPort = serialDevice;
-    } else if (wifiDeviceRequired && wifiDevice !== null) {
-      uploadPort = wifiDevice;
+    } else if (wifiDeviceRequired) {
+      if (type === BuildJobType.Flash) {
+        // A retry must not pick a new device while the picker is hidden.
+        const newDevice = viewState === ViewState.Compiling && !wifiSelection && wifi.ip;
+        if (wifi.required || newDevice) {
+          setViewState(ViewState.Configuration);
+          setAppStatus(AppStatus.Interactive);
+          setWifiError(true);
+          return;
+        }
+      }
+      if (!wifiSelection && wifi.ip) {
+        const { name, ip } = wifiDevices[0];
+        setWifiSelection({ type: 'device', name, ip });
+      }
+      uploadPort = wifi.ip;
     }
 
     const userDefines = cleanUserDefines(
@@ -675,122 +743,72 @@ const ConfiguratorView: FunctionComponent<ConfiguratorViewProps> = (props) => {
     = useState<boolean>(false);
 
   const handleSelectedDeviceChange = useCallback(
-    (deviceName: string) => {
-      const dnsDevice = networkDevices.get(deviceName);
-      if (dnsDevice) {
-        // ignore devices that belong to the other configurator category.
-        // selecting such a device navigates to its own view (see onDeviceChange
-        // in App.tsx) where it is matched correctly, so trying to match it here
-        // would be a false "could not be selected" failure.
-        if (mdnsTypeToDeviceType(dnsDevice.type) !== deviceType) {
-          return;
-        }
-
-        // the device list may still be loading (e.g. on the first visit to the
-        // backpack menu the targets are fetched by checking out the git repo).
-        // defer matching until it is available so we don't show a false
-        // "could not be selected" error; the effect below re-runs this once
-        // deviceTargets is populated.
-        if (!deviceTargets || deviceTargets.length === 0) {
-          return;
-        }
-
-        const dnsDeviceName = dnsDevice.deviceName?.toUpperCase();
-        const dnsDeviceTarget = dnsDevice.target.toUpperCase();
-
-        let deviceMatches: Device[] | undefined = [];
-
-        // try to find the device by the deviceName
-        deviceMatches = deviceTargets?.filter((item) => {
-          if (getAbbreviatedDeviceName(item).toUpperCase() === dnsDeviceName) {
-            return true;
-          }
-
-          if (item.luaName?.toUpperCase() === dnsDeviceName) {
-            return true;
-          }
-
-          // backpacks advertise their full product name (rather than a lua
-          // name) in the mdns 'product' field, so match it against the device
-          // name to auto-select them.
-          if (
-            dnsDevice.product
-            && item.name?.toUpperCase() === dnsDevice.product.toUpperCase()
-          ) {
-            return true;
-          }
-
-          return false;
-        });
-
-        // if no matches found by deviceName, then use the target
-        if (
-          deviceMatches?.length === 0
-          && dnsDeviceTarget.trim().length !== 0
-        ) {
-          deviceMatches = deviceTargets?.filter((item) => {
-            // only match on a device that doesn't have a parent, which means it
-            // is not an alias of another device
-            if (!item.parent) {
-              if (dnsDeviceTarget === item.priorTargetName) {
-                return true;
-              }
-              return item.targets.find((target) => {
-                const baseTargetName = target.name.split('_via_')[0];
-                return baseTargetName.toUpperCase() === dnsDeviceTarget;
-              });
-            }
-            return false;
-          });
-        }
-
-        // if no device is found that matches the target
-        if (!deviceMatches || deviceMatches.length === 0) {
-          console.error(
-            `no device matches found for target ${dnsDeviceTarget}!`,
-          );
-          setDeviceSelectErrorDialogOpen(true);
-          return;
-        }
-
-        // if multiple device matches are found, then don't select any of them
-        // we do not know which one is correct and do not want to pick the wrong device.
-        if (deviceMatches.length > 1) {
-          console.error(
-            `multiple device matches found for target ${dnsDeviceTarget}!`,
-          );
-          setDeviceSelectErrorDialogOpen(true);
-          return;
-        }
-
-        const deviceMatch = deviceMatches[0];
-
-        const dTarget
-          = deviceMatch?.targets.find((target) => {
-            return target.flashingMethod === FlashingMethod.WIFI;
-          })
-          || deviceMatch?.targets[0]
-          || null;
-
-        if (dTarget !== deviceTarget) {
-          setDeviceTarget(dTarget);
-          deviceTargetRef?.current?.scrollIntoView({ behavior: 'smooth' });
-        }
-
-        setWifiDevice(dnsDevice.ip);
+    (dnsDevice: MulticastDnsInformation) => {
+      // ignore devices that belong to the other configurator category.
+      // selecting such a device navigates to its own view (see onDeviceChange
+      // in App.tsx) where it is matched correctly, so trying to match it here
+      // would be a false "could not be selected" failure.
+      if (mdnsTypeToDeviceType(dnsDevice.type) !== deviceType) {
+        return;
       }
+
+      // the device list may still be loading (e.g. on the first visit to the
+      // backpack menu the targets are fetched by checking out the git repo).
+      // defer matching until it is available so we don't show a false
+      // "could not be selected" error; the effect below re-runs this once
+      // deviceTargets is populated.
+      if (!deviceTargets || deviceTargets.length === 0) {
+        return;
+      }
+
+      const dnsDeviceTarget = dnsDevice.target.trim().toUpperCase();
+      const deviceMatches = matchingDevices(deviceTargets, dnsDevice);
+
+      // if no device is found that matches the target
+      if (deviceMatches.length === 0) {
+        console.error(
+          `no device matches found for target ${dnsDeviceTarget}!`,
+        );
+        setDeviceSelectErrorDialogOpen(true);
+        return;
+      }
+
+      // if multiple device matches are found, then don't select any of them
+      // we do not know which one is correct and do not want to pick the wrong device.
+      if (deviceMatches.length > 1) {
+        console.error(
+          `multiple device matches found for target ${dnsDeviceTarget}!`,
+        );
+        setDeviceSelectErrorDialogOpen(true);
+        return;
+      }
+
+      const deviceMatch = deviceMatches[0];
+
+      const dTarget
+        = deviceMatch?.targets.find((target) => {
+          return target.flashingMethod === FlashingMethod.WIFI;
+        })
+        || deviceMatch?.targets[0]
+        || null;
+
+      if (dTarget !== deviceTarget) {
+        setDeviceTarget(dTarget);
+        deviceTargetRef?.current?.scrollIntoView({ behavior: 'smooth' });
+      }
+
+      setWifiError(false);
+      setWifiSelection({ type: 'device', name: dnsDevice.name, ip: dnsDevice.ip });
     },
-    [deviceTarget, deviceTargets, networkDevices, deviceType],
+    [deviceTarget, deviceTargets, deviceType],
   );
 
   useEffect(() => {
+    // Keep the address from the click, even when a catalog reload finishes later.
     if (selectedDevice) {
       handleSelectedDeviceChange(selectedDevice);
     }
-    // re-run when deviceTargets loads so a selection made while the list was
-    // still loading completes instead of failing.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDevice, deviceTargets]);
+  }, [selectedDevice, handleSelectedDeviceChange]);
 
   const handleDeviceSelectErrorDialogClose = useCallback(() => {
     setDeviceSelectErrorDialogOpen(false);
@@ -943,25 +961,25 @@ const ConfiguratorView: FunctionComponent<ConfiguratorViewProps> = (props) => {
                 )}
                 {wifiDeviceRequired && (
                   <WifiDeviceSelect
-                    wifiDevice={wifiDevice}
-                    wifiDevices={Array.from(networkDevices.values()).filter(
-                      (item) => {
-                        return (
-                          deviceTarget?.name
-                            ?.toUpperCase()
-                            .startsWith(item.target.toUpperCase())
-                            || device?.luaName?.toUpperCase()
-                            === item.deviceName.toUpperCase()
-                            || (device?.priorTargetName
-                              && item.target
-                                .toUpperCase()
-                                .startsWith(device.priorTargetName.toUpperCase()))
-                        );
-                      },
-                    )}
-                    onChange={onWifiDevice}
+                    key={deviceTarget?.id}
+                    selection={wifiSelection}
+                    wifiDevice={wifi.ip}
+                    required={wifi.required}
+                    wifiDevices={wifiDevices}
+                    onChange={(choice) => {
+                      setWifiError(false);
+                      if (choice?.type !== 'device' || choice.name !== selectedDevice?.name
+                        || choice.ip !== selectedDevice.ip) {
+                        onDeviceChange(null);
+                      }
+                      setWifiSelection(choice);
+                    }}
                   />
                 )}
+                <ShowAlerts
+                  severity="error"
+                  messages={wifiError ? t('WifiDeviceSelect.SelectionRequired') : null}
+                />
                 <Typography variant="h6" sx={styles.categoryTitle}>
                   {t('ConfiguratorView.FlashingOptions')}
                 </Typography>
@@ -1051,10 +1069,7 @@ const ConfiguratorView: FunctionComponent<ConfiguratorViewProps> = (props) => {
                   <div>
                     <WifiDeviceList
                       wifiDevices={Array.from(networkDevices.values())}
-                      onChange={(dnsDevice: MulticastDnsInformation) => {
-                        onDeviceChange(dnsDevice);
-                        handleSelectedDeviceChange(dnsDevice.name);
-                      }}
+                      onChange={onDeviceChange}
                     />
                   </div>
                 </CardContent>
