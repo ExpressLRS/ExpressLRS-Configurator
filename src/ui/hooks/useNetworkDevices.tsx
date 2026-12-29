@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useSubscription } from '@apollo/client/react';
 import {
   DeviceType,
@@ -28,30 +28,42 @@ export default function useNetworkDevices() {
     Map<string, MulticastDnsInformation>
   >(new Map<string, MulticastDnsInformation>());
 
-  const { data: multicastDnsDevicesListData }
-    = useQuery(AvailableMulticastDnsDevicesListDocument, {
-      fetchPolicy: 'network-only',
-      client,
-    });
+  // The initial HTTP snapshot may arrive after a newer subscription event,
+  // including a removal. Only seed devices the subscription hasn't touched.
+  const updatedDuringQuery = useRef<Set<string> | null>(new Set());
+  const { data: initialDevices, loading } = useQuery(AvailableMulticastDnsDevicesListDocument, {
+    fetchPolicy: 'network-only',
+    client,
+  });
 
   useEffect(() => {
-    if (multicastDnsDevicesListData) {
-      const multicastDnsDevicesCopy = new Map<string, MulticastDnsInformation>(
-        networkDevices,
-      );
-      multicastDnsDevicesListData.availableMulticastDnsDevicesList.forEach(
-        (item) => {
-          multicastDnsDevicesCopy.set(item.name, item);
-        },
-      );
-      setNetworkDevices(multicastDnsDevicesCopy);
+    const updated = updatedDuringQuery.current;
+    if (loading || !updated) {
+      return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [multicastDnsDevicesListData]);
+    updatedDuringQuery.current = null;
+    if (initialDevices) {
+      setNetworkDevices((devices) => {
+        const next = new Map(devices);
+        initialDevices.availableMulticastDnsDevicesList.forEach((item) => {
+          if (!updated.has(item.name)) {
+            next.set(item.name, item);
+          }
+        });
+        return next;
+      });
+    }
+  }, [initialDevices, loading]);
 
-  const [newNetworkDevices, setNewNetworkDevices] = useState<
-    MulticastDnsInformation[]
-  >([]);
+  // Keep notification addresses in sync with the list until the user selects one.
+  const [newDeviceNames, setNewDeviceNames] = useState<string[]>([]);
+
+  const removeDeviceFromNewList = useCallback(
+    (deviceName: string) => {
+      setNewDeviceNames((names) => names.filter((name) => name !== deviceName));
+    },
+    [],
+  );
 
   useSubscription(MulticastDnsMonitorUpdatesDocument, {
     fetchPolicy: 'network-only',
@@ -60,48 +72,29 @@ export default function useNetworkDevices() {
       const update = data.data?.multicastDnsMonitorUpdates;
 
       if (update) {
-        const multicastDnsDevicesCopy = new Map<
-          string,
-          MulticastDnsInformation
-        >(networkDevices);
-        if (update?.type === MulticastDnsEventType.DeviceAdded) {
-          multicastDnsDevicesCopy.set(update.data.name, update.data);
-
-          if (!newNetworkDevices.find((d) => d.name === update.data.name)) {
-            const newDevices = newNetworkDevices.map((item) => item);
-            newDevices.push(update.data);
-            setNewNetworkDevices(newDevices);
-          }
-        } else if (update?.type === MulticastDnsEventType.DeviceUpdated) {
-          multicastDnsDevicesCopy.set(update.data.name, update.data);
-        } else if (update?.type === MulticastDnsEventType.DeviceRemoved) {
-          multicastDnsDevicesCopy.delete(update.data.name);
-
-          if (newNetworkDevices.find((d) => d.name === update.data.name)) {
-            const newDevices = newNetworkDevices.filter(
-              (d) => d.name !== update.data.name,
-            );
-            setNewNetworkDevices(newDevices);
-          }
+        const { name } = update.data;
+        updatedDuringQuery.current?.add(name);
+        if (update.type === MulticastDnsEventType.DeviceAdded) {
+          setNewDeviceNames((names) => names.includes(name) ? names : [...names, name]);
+        } else if (update.type === MulticastDnsEventType.DeviceRemoved) {
+          removeDeviceFromNewList(name);
         }
-
-        setNetworkDevices(multicastDnsDevicesCopy);
+        setNetworkDevices((devices) => {
+          const next = new Map(devices);
+          if (update.type === MulticastDnsEventType.DeviceRemoved) {
+            next.delete(name);
+          } else {
+            next.set(name, update.data);
+          }
+          return next;
+        });
       }
     },
   });
 
-  const removeDeviceFromNewList = useCallback(
-    (deviceName: string) => {
-      setNewNetworkDevices(
-        newNetworkDevices.filter((d) => d.name !== deviceName),
-      );
-    },
-    [newNetworkDevices],
-  );
-
   return {
     networkDevices,
-    newNetworkDevices,
+    newNetworkDevices: newDeviceNames.flatMap((name) => networkDevices.get(name) ?? []),
     removeDeviceFromNewList,
   };
 }

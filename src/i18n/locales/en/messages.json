@@ -233,6 +233,8 @@
     "Select": "Select"
   },
   "WifiDeviceSelect": {
+    "Automatic": "Automatic discovery",
+    "SelectionRequired": "Select a WiFi device or enter its IP address.",
     "DefaultWifiIp": "Default (10.0.0.1)",
     "WifiDevices": "WiFi Devices",
     "Manual": "Manual",
